@@ -1,0 +1,62 @@
+
+version: "3.8"
+
+services:
+  backend:
+    image: ${DOCKERHUB_USUARIO}/projeto3-backend:${VERSAO:-1.0}
+    environment:
+      PG_HOST: ${PG_HOST}
+      PG_PORTA: ${PG_PORTA:-5432}
+      PG_USUARIO: ${PG_USUARIO}
+      PG_SENHA: ${PG_SENHA}
+      PG_BANCO: ${PG_BANCO}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORTA: ${REDIS_PORTA:-6379}
+      REDIS_SENHA: ${REDIS_SENHA:-}
+      RABBIT_URL: ${RABBIT_URL}
+      ATRASO_MS: ${ATRASO_MS:-1000}
+      PORTA: "3000"
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  worker:
+    image: ${DOCKERHUB_USUARIO}/projeto3-backend:${VERSAO:-1.0}
+    command: python worker.py
+    environment:
+      PG_HOST: ${PG_HOST}
+      PG_PORTA: ${PG_PORTA:-5432}
+      PG_USUARIO: ${PG_USUARIO}
+      PG_SENHA: ${PG_SENHA}
+      PG_BANCO: ${PG_BANCO}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORTA: ${REDIS_PORTA:-6379}
+      REDIS_SENHA: ${REDIS_SENHA:-}
+      RABBIT_URL: ${RABBIT_URL}
+      ATRASO_MS: ${ATRASO_MS:-1000}
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  frontend:
+    image: ${DOCKERHUB_USUARIO}/projeto3-frontend:${VERSAO:-1.0}
+    environment:
+      API_URL: http://cantina_backend:3000
+    ports:
+      - "8080:80"
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+networks:
+  cantina:
+    driver: overlay

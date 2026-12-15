@@ -5,7 +5,7 @@ import Servicos from './components/Servicos.jsx';
 import Cardapio from './components/Cardapio.jsx';
 import ListaPedidos from './components/ListaPedidos.jsx';
 import { pratos } from './data/pratos.js';
-import { enviarPedido, listarPedidos, obterStatus } from './services/pedidos.js';
+import { enviarPedido, limparPedidos, listarPedidos, obterStatus } from './services/pedidos.js';
 
 function App() {
   const [status, setStatus] = useState({ naFila: 0, noBanco: 0, cacheAtivo: false });
@@ -47,6 +47,16 @@ function App() {
     enviarPedido({ prato: prato.nome, mesa }).catch(() => setErro('Erro ao enviar o pedido'));
   }
 
+  async function limparLista() {
+    if (!window.confirm('Apagar todos os pedidos já gravados no banco?')) return;
+    try {
+      await limparPedidos();
+      atualizarTela();
+    } catch {
+      setErro('Erro ao limpar os pedidos');
+    }
+  }
+
   function horarioDePico() {
     for (let i = 0; i < 10; i++) {
       const prato = pratos[Math.floor(Math.random() * pratos.length)];
@@ -63,7 +73,7 @@ function App() {
         <CartoesStatus status={status} />
         <Servicos servicos={servicos} />
         <Cardapio aoPedir={fazerPedido} aoHorarioDePico={horarioDePico} />
-        <ListaPedidos pedidos={pedidos} origem={origem} />
+        <ListaPedidos pedidos={pedidos} origem={origem} aoLimpar={limparLista} />
       </main>
     </>
   );

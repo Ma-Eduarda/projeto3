@@ -1,0 +1,25 @@
+# Sobe a aplicação usando as imagens do DOCKER HUB (não precisa do código-fonte).
+# Postgres, Redis e RabbitMQ são os do cluster, configurados no arquivo .env ao lado deste.
+#
+# 1) Copie .env.hub.example para .env e preencha
+# 2) docker compose -f docker-compose.hub.yml up -d
+# 3) Abrir http://localhost:8080
+services:
+  backend:
+    image: ${DOCKERHUB_USUARIO:?defina DOCKERHUB_USUARIO no .env}/projeto3-backend:${VERSAO:-latest}
+    ports: ["3000:3000"]
+    env_file: .env
+    restart: unless-stopped
+
+  worker:
+    image: ${DOCKERHUB_USUARIO:?defina DOCKERHUB_USUARIO no .env}/projeto3-backend:${VERSAO:-latest}
+    command: python worker.py
+    env_file: .env
+    restart: unless-stopped
+
+  frontend:
+    image: ${DOCKERHUB_USUARIO:?defina DOCKERHUB_USUARIO no .env}/projeto3-frontend:${VERSAO:-latest}
+    ports: ["8080:80"]
+    environment:
+      API_URL: http://backend:3000
+    depends_on: [backend]

@@ -1,10 +1,10 @@
 # Como rodar
 
-Veja o [README.md](README.md) para entender o que é o projeto.
+Veja o [README.md](README.md) para entender o que é o projeto e o [DOCKER_HUB.md](DOCKER_HUB.md) para subir as imagens no Docker Hub.
 
 ## Requisitos
 - Docker e Docker Compose (para o jeito fácil)
-- Node.js 20 ou mais novo (para rodar sem Docker)
+- Python 3.11 ou mais novo e Node.js 20 ou mais novo (para rodar sem Docker: Python no backend, Node.js no front)
 
 ---
 
@@ -21,15 +21,18 @@ Para conferir a API: http://localhost:3000/api/saude deve responder `{"ok":true}
 ```
 docker compose up -d postgres redis rabbitmq
 
-# terminal 1 - backend
+# terminal 1 - backend (API)
 cd backend
 cp .env.example .env
-npm install
-npm start
+python3 -m venv venv
+source venv/bin/activate      # no Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python src/server.py
 
 # terminal 2 - cozinha (worker)
 cd backend
-npm run worker
+source venv/bin/activate      # no Windows: venv\Scripts\activate
+python src/worker.py
 
 # terminal 3 - frontend
 cd frontend
@@ -49,7 +52,7 @@ O front encaminha `/api` para `http://127.0.0.1:3000`. Se o backend estiver em o
 7. Painel do RabbitMQ: http://localhost:15672 (usuário `guest`, senha `guest`).
 
 ### Se a tela disser que não consegue falar com a API
-1. Abra http://localhost:3000/api/saude. Se não responder, o backend não está rodando (`docker compose logs backend` ou o terminal do `npm start`).
+1. Abra http://localhost:3000/api/saude. Se não responder, o backend não está rodando (`docker compose logs backend` ou o terminal do `python src/server.py`).
 2. Se estiver rodando o front com `npm start`, o backend precisa estar na porta 3000 (ou use `API_URL`).
 3. Se a API responde mas a tela mostra algum serviço 'sem conexão', o problema é naquele serviço (Postgres, Redis ou RabbitMQ).
 
@@ -63,12 +66,12 @@ Por isso, no laboratório **não se sobe** o Postgres, o Redis e o RabbitMQ do `
 apontando o `backend/.env` para as máquinas do cluster.
 
 **Caminho recomendado:** `docker-compose.cluster.yml`, depois de preencher o `backend/.env`.
-Se o computador do laboratório não tiver Docker, use a opção com Node.js (Etapa 5, opção B).
+Se o computador do laboratório não tiver Docker, use a opção sem Docker, com Python e Node.js (Etapa 5, opção B).
 
 ### Etapa 0: antes de ir
 - Confirme que o projeto funciona no seu PC (seção 1).
 - Leve o projeto (zip ou GitHub).
-- O `--build` do Docker e o `npm install` baixam coisas da internet. Se a rede do laboratório for fechada,
+- O `--build` do Docker, o `pip install` e o `npm install` baixam coisas da internet. Se a rede do laboratório for fechada,
   prepare em casa: rode `docker compose -f docker-compose.cluster.yml build` e leve as imagens com
   `docker save -o projeto3.tar projeto3-backend projeto3-frontend` (no laboratório: `docker load -i projeto3.tar`).
   Nesse caso, use `docker compose -f docker-compose.cluster.yml up -d` (sem `--build`).
@@ -132,10 +135,12 @@ Depois de mudar o `.env`:
 docker compose -f docker-compose.cluster.yml up -d --force-recreate
 ```
 
-**Opção B: Node.js (três terminais)**
+**Opção B: sem Docker, com Python e Node.js (três terminais)**
 ```
-cd backend && npm install && npm start       # terminal 1: API
-cd backend && npm run worker                 # terminal 2: cozinha
+# terminal 1: API (a primeira vez: python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt)
+cd backend && source venv/bin/activate && python src/server.py
+# terminal 2: cozinha
+cd backend && source venv/bin/activate && python src/worker.py
 cd frontend && npm install && npm start      # terminal 3: front em http://localhost:5173
 ```
 

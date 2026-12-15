@@ -1,15 +1,14 @@
-# Sobe tudo: Postgres, Redis, RabbitMQ, backend, worker (cozinha) e frontend
-# Uso: docker compose up -d --build
-# Depois abrir http://localhost:8080  (a API fica em http://localhost:3000/api/saude)
+
 services:
   postgres:
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: restaurante
-    ports: ["5430:5430"]
+    ports:
+      - "5430:5432"
     volumes:
-      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d restaurante"]
       interval: 3s
@@ -17,7 +16,8 @@ services:
 
   redis:
     image: redis:7
-    ports: ["6379:6379"]
+    ports:
+      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -25,7 +25,9 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
-    ports: ["5672:5672", "15672:15672"]
+    ports:
+      - "5672:5672"
+      - "15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -33,12 +35,16 @@ services:
 
   backend:
     build: ./backend
-    ports: ["3000:3000"]
+    ports:
+      - "3000:3000"
     restart: unless-stopped
     depends_on: &dependencias
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment: &ambiente
       PG_HOST: postgres
       PG_PORTA: 5432
@@ -52,14 +58,16 @@ services:
 
   worker:
     build: ./backend
-    command: npm run worker
+    command: python worker.py
     restart: unless-stopped
     depends_on: *dependencias
     environment: *ambiente
 
   frontend:
     build: ./frontend
-    ports: ["8080:80"]
-    depends_on: [backend]
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
     environment:
       API_URL: http://backend:3000

@@ -23,3 +23,9 @@ export async function obterStatus() {
   if (!resposta.ok) throw new Error('Erro ao obter status');
   return resposta.json();
 }
+
+export async function limparPedidos() {
+  const resposta = await fetch(`${BASE}/pedidos`, { method: 'DELETE' });
+  if (!resposta.ok) throw new Error('Erro ao limpar pedidos');
+  return resposta.json();
+}

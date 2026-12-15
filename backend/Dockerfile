@@ -1,7 +1,17 @@
-FROM node:20-alpine
+
+FROM python:3.12-slim
+
 WORKDIR /app
-COPY package*.json ./
-RUN npm install --omit=dev
-COPY src ./src
+
+ENV PYTHONUNBUFFERED=1
+
+COPY requirements.txt ./
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
 EXPOSE 3000
-CMD ["npm", "start"]
+
+# API Flask
+CMD ["gunicorn", "--bind", "0.0.0.0:3000", "--workers", "1", "--threads", "8", "server:app"]

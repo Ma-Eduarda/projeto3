@@ -94,6 +94,11 @@ select { padding: 8px; border-radius: 8px; border: 1px solid #d9b98a; background
 .servico.on { background: #e3f1dc; color: var(--verde); }
 .servico.off { background: #fde2e0; color: #8a1c12; }
 
+.titulo-lista { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.botao.limpar { background: transparent; color: var(--tomate); border: 2px solid var(--tomate); padding: 6px 14px; font-size: .85rem; }
+.botao.limpar:hover { background: var(--tomate); color: #fff; }
+.nota { margin: 0 0 10px; font-family: system-ui, sans-serif; font-size: .85rem; color: #7a5c48; }
+
 .lista { list-style: none; padding: 0; margin: 0; }
 .lista li {
   background: #fff;
