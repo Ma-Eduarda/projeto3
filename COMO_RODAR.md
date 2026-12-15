@@ -62,11 +62,17 @@ Por isso, no laboratório **não se sobe** o Postgres, o Redis e o RabbitMQ do `
 (esses três são só para testar no seu PC). Sobe-se apenas o backend, o worker e o front,
 apontando o `backend/.env` para as máquinas do cluster.
 
-Vá do mais simples para o mais completo. Assim, se algo falhar, você sabe em que etapa foi.
+**Caminho recomendado:** `docker-compose.cluster.yml`, depois de preencher o `backend/.env`.
+Se o computador do laboratório não tiver Docker, use a opção com Node.js (Etapa 5, opção B).
 
 ### Etapa 0: antes de ir
 - Confirme que o projeto funciona no seu PC (seção 1).
-- Leve o projeto (zip ou GitHub). Confirme se o computador do laboratório tem Node.js ou Docker.
+- Leve o projeto (zip ou GitHub).
+- O `--build` do Docker e o `npm install` baixam coisas da internet. Se a rede do laboratório for fechada,
+  prepare em casa: rode `docker compose -f docker-compose.cluster.yml build` e leve as imagens com
+  `docker save -o projeto3.tar projeto3-backend projeto3-frontend` (no laboratório: `docker load -i projeto3.tar`).
+  Nesse caso, use `docker compose -f docker-compose.cluster.yml up -d` (sem `--build`).
+  Os nomes exatos das imagens aparecem em `docker images` depois do build.
 
 ### Etapa 1: pegar os dados do cluster
 Pergunte a quem montou o cluster:
@@ -90,7 +96,7 @@ nc -zv IP_DO_RABBITMQ 5672
 Se uma porta não abrir, o problema é de rede ou firewall, não do código. Quem montou o cluster resolve.
 
 ### Etapa 3: criar a tabela no Postgres do cluster
-Crie o banco `restaurante` (se não existir) e rode:
+O banco `restaurante` precisa existir antes. Depois rode (uma vez só):
 ```
 psql -h IP_DO_POSTGRES -U USUARIO -d restaurante -f backend/sql/init.sql
 ```
@@ -108,34 +114,46 @@ REDIS_PORTA=6379
 REDIS_SENHA=            # só preencha se o Redis do cluster tiver senha
 RABBIT_URL=amqp://USUARIO:SENHA@IP_DO_RABBITMQ:5672
 ```
+Regras do `.env`:
+- Use os **IPs reais**, nunca `localhost` (dentro do Docker, `localhost` é o próprio container).
+- Não use aspas nos valores.
+- Se mudar o `.env` depois, recrie os containers (veja a Etapa 5).
 
 ### Etapa 5: rodar a aplicação apontando para o cluster
 
-**Opção A: com Docker (um comando, sem os serviços locais)**
+**Opção A (recomendada): Docker**
 ```
 docker compose -f docker-compose.cluster.yml up -d --build
 ```
 Abra `http://localhost:8080`. Esse arquivo sobe só o backend, o worker e o front, lendo o `backend/.env`.
-No Docker, `localhost` dentro do `.env` não funciona: use os IPs reais das máquinas do cluster.
 
-**Opção B: com Node.js (três terminais)**
+Depois de mudar o `.env`:
+```
+docker compose -f docker-compose.cluster.yml up -d --force-recreate
+```
+
+**Opção B: Node.js (três terminais)**
 ```
 cd backend && npm install && npm start       # terminal 1: API
 cd backend && npm run worker                 # terminal 2: cozinha
 cd frontend && npm install && npm start      # terminal 3: front em http://localhost:5173
 ```
 
-Em qualquer opção, os selos **Postgres / Redis / RabbitMQ** na tela mostram o que está conectado.
-Se algum aparecer 'sem conexão', confira o IP, a porta, o usuário e a senha daquele serviço
-(veja o erro exato com `docker compose -f docker-compose.cluster.yml logs backend worker`).
+### Etapa 6: conferir
+Os selos **Postgres / Redis / RabbitMQ** na tela mostram o que está conectado.
+- Os três 'conectado': siga para a demonstração.
+- Algum 'sem conexão': veja o erro com
+  `docker compose -f docker-compose.cluster.yml logs backend worker`
+  e confira o IP, a porta, o usuário e a senha daquele serviço.
+- A tela diz que não fala com a API: abra `http://localhost:3000/api/saude`; se não responder, o backend não subiu.
 
-### Etapa 6: a demonstração
+### Etapa 7: a demonstração
 Faça o roteiro de teste da seção 1: um pedido, depois o horário de pico. Se o RabbitMQ do cluster tiver
 painel de administração, acompanhe a fila `fila_pedidos` por lá.
 
 ### Se tiver que rodar dentro do cluster
 Isso depende de como o cluster faz o deploy (Docker em uma máquina, Kubernetes, etc.), e só vale a pena
-depois de a etapa 5 funcionar. Pergunte a quem montou o cluster e use os `Dockerfile` de `backend/` e `frontend/`.
+depois de a etapa 6 funcionar. Pergunte a quem montou o cluster e use os `Dockerfile` de `backend/` e `frontend/`.
 
 ### Se o cluster não ficar pronto
 Mostre a aplicação funcionando com `docker compose up -d --build` e explique o fluxo
