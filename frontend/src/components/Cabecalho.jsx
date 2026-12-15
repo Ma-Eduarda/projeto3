@@ -1,7 +1,7 @@
 function Cabecalho() {
   return (
     <header className="topo">
-      <h1>Cantina da Fila</h1>
+      <h1>Restaurante</h1>
     </header>
   );
 }

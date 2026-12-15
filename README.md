@@ -1,134 +1,83 @@
-# Cantina da Fila - Projeto 3 (Postgres + Redis + RabbitMQ)
+# Cantina da Fila
 
-Aplicação de restaurante para demonstrar **filas de requisição**.
+Aplicação de restaurante feita para demonstrar **filas de requisição** com **RabbitMQ**, **Redis** e **PostgreSQL**
+(Projeto 3). O cliente faz pedidos pelo cardápio, os pedidos entram numa fila e uma "cozinha" (worker) os processa.
 
-## Estrutura (duas aplicações separadas)
+> Para rodar o projeto, veja o [COMO_RODAR.md](COMO_RODAR.md).
+
+## Como funciona
+
+```
+Navegador (React)
+   |  POST /api/pedidos
+   v
+Backend (API) --> coloca o pedido na FILA (RabbitMQ) --> responde 202 'recebido'
+                               |
+                               v
+                  Worker (cozinha) pega 1 por vez
+                               |
+               +---------------+---------------+
+               v                               v
+        grava no Postgres              apaga o cache do Redis
+
+Navegador -- GET /api/pedidos --> API lê do Redis; se vazio, lê do Postgres e guarda no Redis
+```
+
+1. O cliente clica em **Pedir**.
+2. A API **não grava no banco**: só coloca o pedido na fila e responde `202` (recebido).
+3. O **worker** pega um pedido por vez, espera `ATRASO_MS` (simula o preparo), grava no Postgres e apaga o cache.
+4. A lista de pedidos prontos é lida do **Redis**; se estiver vazio, vem do Postgres e é guardada no Redis por 60 segundos.
+5. A tela atualiza a cada 1 segundo e mostra a fila, o total no banco, o cache e se cada serviço está conectado.
+
+## Tecnologias
+
+| Parte | Tecnologia | Papel |
+|---|---|---|
+| Frontend | Vite + React | cardápio, fila e lista de pedidos |
+| Backend | Node.js + Express | API e worker |
+| Fila | RabbitMQ | guarda as requisições até a cozinha processar |
+| Banco | PostgreSQL | guarda os pedidos prontos (permanente) |
+| Cache | Redis | guarda a lista de pedidos por 60 segundos |
+| Empacotamento | Docker e Docker Compose | roda tudo com um comando |
+
+## Estrutura
+
 ```
 backend/     API + worker (Node, Express)
   src/config/    conexões: banco.js, cache.js, fila.js
   src/routes/    pedidos.js
-  src/services/  pedidos.js
+  src/services/  pedidos.js (fila, banco e cache)
   src/server.js  API (porta 3000)
   src/worker.js  cozinha (consome a fila)
   sql/init.sql   cria a tabela pedidos
 frontend/    Vite + React
   src/App.jsx, components/, services/, data/pratos.js (fotos do cardápio)
-k8s/         exemplo caso o cluster seja Kubernetes
-docker-compose.yml   sobe tudo
+docker-compose.yml          sobe tudo (aplicação + Postgres + Redis + RabbitMQ), para testar no PC
+docker-compose.cluster.yml  sobe só a aplicação, usando os serviços do cluster
+README.md                   este arquivo
+COMO_RODAR.md               como testar e como configurar no cluster
 ```
 
-## Como funciona
-1. O cliente clica em **Pedir** no front.
-2. A API (`POST /api/pedidos`) **não grava no banco**: só coloca o pedido na fila do **RabbitMQ** e responde 202.
-3. A **cozinha** (worker) pega um pedido por vez, "prepara" (espera `ATRASO_MS`), grava no **Postgres** e limpa o cache.
-4. A lista de pedidos prontos (`GET /api/pedidos`) é lida do **Redis**; se o cache estiver vazio, lê do Postgres e guarda no Redis.
-5. `GET /api/status` mostra a fila, o total no banco, o cache e se cada serviço está conectado (o front mostra isso na tela).
+## API
 
----
+| Método | Rota | O que faz |
+|---|---|---|
+| POST | `/api/pedidos` | coloca o pedido (`prato`, `mesa`) na fila; responde 202 |
+| GET | `/api/pedidos` | lista os últimos 20 pedidos (do Redis ou do Postgres) |
+| GET | `/api/status` | fila, total no banco, cache e quais serviços estão conectados |
+| GET | `/api/saude` | responde `{"ok":true}` se a API está no ar |
 
-## 1) Testar no seu computador
+## Pontos importantes do código
 
-### Jeito fácil (tudo em Docker)
-```
-docker compose up -d --build
-```
-Espere ~30 segundos e abra **http://localhost:8080**.
-Para conferir a API: http://localhost:3000/api/saude deve responder `{"ok":true}`.
+- **Fila durável e mensagens persistentes** (`backend/src/config/fila.js`): o pedido sobrevive se o RabbitMQ reiniciar.
+- **`prefetch(1)`**: cada worker recebe um pedido por vez. Com vários workers, o RabbitMQ divide o trabalho.
+- **`ack` / `nack`**: o pedido só sai da fila depois de gravado. Se o banco cair, ele volta para a fila e nada se perde.
+- **Cache com invalidação**: o worker apaga a lista do Redis depois de gravar, e ela expira sozinha em 60 segundos.
+- **Configuração por `.env`**: os endereços dos serviços não ficam no código, então ir para o cluster é só trocar os IPs.
 
-### Jeito de desenvolvimento (cada parte separada)
-```
-docker compose up -d postgres redis rabbitmq
+## Limitações
 
-# terminal 1 - backend
-cd backend
-cp .env.example .env
-npm install
-npm start
-
-# terminal 2 - cozinha (worker)
-cd backend
-npm run worker
-
-# terminal 3 - frontend
-cd frontend
-npm install
-npm start          # abre em http://localhost:5173
-```
-O front encaminha `/api` para `http://127.0.0.1:3000`. Se o backend estiver em outro endereço:
-`API_URL=http://IP:3000 npm start` (no Windows PowerShell: `$env:API_URL="http://IP:3000"; npm start`).
-
-### Roteiro de teste
-1. Clique em **Pedir**: o pedido aparece em "Pedidos prontos" depois de ~1 segundo.
-2. Clique em **Horário de pico (10 pedidos)**: "na fila da cozinha" sobe até 10 e desce de 1 em 1 enquanto "pedidos prontos" sobe.
-3. A lista mostra "lido do banco" logo depois de uma gravação e "lido do redis" nas leituras seguintes.
-4. Pare a cozinha (`docker compose stop worker`), faça pedidos e veja a fila acumular. Ligue de novo (`docker compose start worker`) e tudo é processado.
-5. Derrube o Postgres (`docker compose stop postgres`): o front mostra "Postgres: sem conexão" e os pedidos continuam entrando na fila. Ao religar, eles são gravados.
-6. Painel do RabbitMQ: http://localhost:15672 (usuário `guest`, senha `guest`).
-
-### Se a tela disser que não consegue falar com a API
-1. Abra http://localhost:3000/api/saude. Se não responder, o backend não está rodando (`docker compose logs backend` ou o terminal do `npm start`).
-2. Se estiver rodando o front com `npm start`, o backend precisa estar na porta 3000 (ou use `API_URL`).
-3. Se a API responde mas a tela mostra algum serviço "sem conexão", o problema é naquele serviço (Postgres, Redis ou RabbitMQ).
-
----
-
-## 2) Configurar no cluster do laboratório
-
-A aplicação só precisa saber **onde estão** o Postgres, o Redis e o RabbitMQ.
-
-### O que pedir para quem montou o cluster
-| Item | Valor |
-|---|---|
-| IP e porta do Postgres, usuário, senha | |
-| IP e porta do Redis (e senha, se tiver) | |
-| IP e porta do RabbitMQ, usuário, senha | |
-| Posso rodar de fora do cluster (do meu PC) ou tem que ser dentro? | |
-| Se for dentro: como faço o deploy (Docker, kubectl...)? | |
-
-### Passo 1: criar a tabela no Postgres do cluster
-```
-psql -h IP_DO_POSTGRES -U USUARIO -d restaurante -f backend/sql/init.sql
-```
-(crie o banco `restaurante` antes, se não existir)
-
-### Passo 2: preencher `backend/.env`
-```
-PG_HOST=IP_DO_POSTGRES
-PG_PORTA=5432
-PG_USUARIO=...
-PG_SENHA=...
-PG_BANCO=restaurante
-REDIS_HOST=IP_DO_REDIS
-REDIS_PORTA=6379
-RABBIT_URL=amqp://USUARIO:SENHA@IP_DO_RABBITMQ:5672
-```
-
-### Passo 3: rodar
-
-**Opção A (a mais simples): do seu PC, conectando nas máquinas do cluster**
-Mesmos comandos do "jeito de desenvolvimento" acima (sem o `docker compose`). A tela mostra
-quais serviços estão conectados, o que ajuda a achar problema de IP, porta ou senha.
-
-**Opção B: dentro do cluster com Docker**
-```
-docker build -t projeto3-backend ./backend
-docker build -t projeto3-frontend ./frontend
-# levar as imagens num pendrive:
-docker save -o projeto3.tar projeto3-backend projeto3-frontend
-# na máquina do laboratório:
-docker load -i projeto3.tar
-docker network create projeto3
-docker run -d --name backend  --network projeto3 -p 3000:3000 --env-file backend/.env projeto3-backend
-docker run -d --name worker   --network projeto3 --env-file backend/.env projeto3-backend npm run worker
-docker run -d --name frontend --network projeto3 -p 8080:80 -e API_URL=http://backend:3000 projeto3-frontend
-```
-Abrir `http://IP_DA_MAQUINA:8080`.
-
-**Opção C: se o cluster for Kubernetes** (tem "mestre" e "nós")
-Editar `k8s/projeto3.yaml` com os IPs e rodar `kubectl apply -f k8s/projeto3.yaml`.
-As imagens precisam existir nos nós (ou num registry que o cluster acesse).
-Acesso: `http://IP_DO_NO:30080`.
-
-### Se o cluster não ficar pronto
-Mostre a aplicação funcionando com `docker compose up -d --build` e explique o fluxo
-(API → fila → cozinha → banco + cache). A sua parte fica demonstrada.
+- Não há testes automatizados nem login.
+- As credenciais de exemplo (`guest`, `postgres`) são só para demonstração.
+- Se o worker cair depois de gravar e antes de confirmar (`ack`), o pedido pode ser gravado duas vezes.
+- O front consulta a API a cada 1 segundo (polling); WebSocket seria uma melhoria.
