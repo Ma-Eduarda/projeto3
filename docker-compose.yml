@@ -1,0 +1,73 @@
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: restaurante
+    ports:
+      - "5430:5432"
+    volumes:
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d restaurante"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    depends_on: &dependencias
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment: &ambiente
+      PG_HOST: postgres
+      PG_PORTA: 5432
+      PG_USUARIO: postgres
+      PG_SENHA: postgres
+      PG_BANCO: restaurante
+      REDIS_HOST: redis
+      REDIS_PORTA: 6379
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+      ATRASO_MS: 1000
+
+  worker:
+    build: ./backend
+    command: python worker.py
+    restart: unless-stopped
+    depends_on: *dependencias
+    environment: *ambiente
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    environment:
+      API_URL: http://backend:3000

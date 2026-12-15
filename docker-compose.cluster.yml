@@ -1,0 +1,25 @@
+# Sobe SÓ a aplicação (backend, worker e frontend).
+# Postgres, Redis e RabbitMQ são os do cluster, configurados em backend/.env
+#
+# Antes: copie backend/.env.example para backend/.env e troque 'localhost' pelos IPs do cluster.
+# Uso:   docker compose -f docker-compose.cluster.yml up -d --build
+# Depois abrir http://localhost:8080
+services:
+  backend:
+    build: ./backend
+    ports: ["3000:3000"]
+    env_file: ./backend/.env
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: python worker.py
+    env_file: ./backend/.env
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    environment:
+      API_URL: http://backend:3000
+    depends_on: [backend]
