@@ -1,271 +1,246 @@
-# Implantação da Cantina da Fila no Laboratório
+# Implantação da Cantina da Fila no Docker Swarm
 
-## 1. Objetivo
+Este roteiro contém os arquivos e comandos para implantar a aplicação no cluster do laboratório.
 
-Este guia apresenta os passos para executar o projeto Cantina da Fila em um computador do laboratório utilizando Docker Compose e imagens publicadas no Docker Hub.
+## 1. Dados do laboratório
 
-**Não é necessário clonar ou baixar o projeto do GitHub.** Serão utilizados apenas o arquivo Docker Compose, o arquivo `.env` e as imagens disponíveis no Docker Hub.
+| Serviço | IP | Porta |
+|---|---|---:|
+| PostgreSQL | `10.10.136.16` | `5432` |
+| Redis | `10.10.136.21` | `6379` |
+| RabbitMQ | `10.10.136.21` | `5672`* |
 
-## 2. Requisitos
+**PostgreSQL**
+- Usuário: `laced`
+- Banco: `restaurante`
 
-- Docker instalado no computador.
-- Docker Compose instalado.
-- Acesso à rede do laboratório.
-- Imagens publicadas no Docker Hub.
-- Credenciais de acesso ao PostgreSQL, Redis e RabbitMQ.
+**Docker Hub**
+- Usuário: `mdudaa`
+- Backend: `mdudaa/projeto3-backend:1.0`
+- Frontend: `mdudaa/projeto3-frontend:1.0`
 
-## 3. Imagens utilizadas
+*Confirmar a porta e as credenciais do RabbitMQ com o laboratório.*
 
-As imagens da aplicação estão disponíveis no Docker Hub:
+## 2. Criar a pasta
 
-**Backend:**
-https://hub.docker.com/r/mdudaa/projeto3-backend
-
-**Frontend:**
-https://hub.docker.com/r/mdudaa/projeto3-frontend
-
-As imagens serão baixadas automaticamente pelo Docker Compose.
-
-## 4. Criar a pasta de implantação
-
-No computador do laboratório, abra o terminal e execute:
+Na máquina Manager do cluster:
 
 ```bash
-mkdir cantina
+mkdir -p cantina
 cd cantina
 ```
 
-## 5. Adicionar os arquivos necessários
-
-Dentro da pasta `cantina`, devem ficar dois arquivos:
-
-```text
-cantina/
-├── docker-compose.hub.yml
-└── .env
-```
-
-### 5.1. Arquivo docker-compose.hub.yml
-
-Copie o arquivo Docker Compose preparado para a implantação:
-
-```yaml
-services:
-  backend:
-    image: mdudaa/projeto3-backend:1.0
-    env_file:
-      - .env
-    ports:
-      - "3000:3000"
-    restart: unless-stopped
-
-  worker:
-    image: mdudaa/projeto3-backend:1.0
-    command: python worker.py
-    env_file:
-      - .env
-    restart: unless-stopped
-
-  frontend:
-    image: mdudaa/projeto3-frontend:1.0
-    environment:
-      API_URL: http://backend:3000
-    ports:
-      - "8080:80"
-    depends_on:
-      - backend
-    restart: unless-stopped
-```
-
-**Observação:** as tags `1.0` devem corresponder às versões efetivamente publicadas no Docker Hub. O comando do worker também deve corresponder ao caminho existente dentro da imagem.
-
-### 5.2. Criar o arquivo .env
-
-O arquivo `.env` contém as configurações necessárias para conectar a aplicação aos serviços disponibilizados pelo laboratório.
-
-Crie o arquivo:
+## 3. Criar o arquivo .env
 
 ```bash
 nano .env
 ```
 
-Preencha com as configurações:
+Conteúdo:
 
 ```env
+DOCKERHUB_USUARIO=mdudaa
+VERSAO=1.0
+
 PG_HOST=10.10.136.16
 PG_PORTA=5432
 PG_USUARIO=laced
-PG_SENHA=SUA_SENHA_POSTGRES
+PG_SENHA=SENHA_DO_POSTGRES
 PG_BANCO=restaurante
 
 REDIS_HOST=10.10.136.21
 REDIS_PORTA=6379
-REDIS_SENHA=SUA_SENHA_REDIS
+REDIS_SENHA=
 
-RABBIT_URL=amqp://USUARIO:SENHA@10.10.136.21:PORTA/
+RABBIT_URL=amqp://USUARIO:SENHA@10.10.136.21:5672/
+
+ATRASO_MS=1000
 ```
 
-**Importante:**
-- Substitua os campos de senha pelas credenciais fornecidas pelo laboratório.
-- Confirme a porta, o usuário, a senha e o virtual host do RabbitMQ.
-- Confirme se o Redis exige usuário ACL.
-- Os nomes das variáveis devem corresponder aos utilizados pelo código do projeto.
+Substitua `SENHA_DO_POSTGRES`, `USUARIO` e `SENHA` do RabbitMQ pelas credenciais fornecidas pelo laboratório.
 
-Para salvar o arquivo no Nano:
+Se o Redis não exigir senha, mantenha `REDIS_SENHA` vazio.
 
-1. Pressione `Ctrl + O`.
-2. Pressione `Enter`.
-3. Pressione `Ctrl + X`.
-
-Não compartilhe o arquivo `.env` publicamente, pois ele contém credenciais.
-
-## 6. Baixar as imagens do Docker Hub
-
-Dentro da pasta `cantina`, execute:
+## 4. Criar o arquivo docker-stack.yml
 
 ```bash
-docker compose -f docker-compose.hub.yml pull
+nano docker-stack.yml
 ```
 
-Esse comando baixa as imagens do backend e do frontend publicadas no Docker Hub.
+Conteúdo:
 
-Se as imagens forem públicas, não é necessário fazer login. Caso sejam privadas, execute `docker login` antes.
+```yaml
+version: "3.8"
 
-## 7. Iniciar a aplicação
+services:
+  backend:
+    image: ${DOCKERHUB_USUARIO}/projeto3-backend:${VERSAO}
+    environment:
+      PG_HOST: ${PG_HOST}
+      PG_PORTA: ${PG_PORTA}
+      PG_USUARIO: ${PG_USUARIO}
+      PG_SENHA: ${PG_SENHA}
+      PG_BANCO: ${PG_BANCO}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORTA: ${REDIS_PORTA}
+      REDIS_SENHA: ${REDIS_SENHA}
+      RABBIT_URL: ${RABBIT_URL}
+      ATRASO_MS: ${ATRASO_MS}
+      PORTA: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
 
-Depois de baixar as imagens, execute:
+  worker:
+    image: ${DOCKERHUB_USUARIO}/projeto3-backend:${VERSAO}
+    command: python worker.py
+    environment:
+      PG_HOST: ${PG_HOST}
+      PG_PORTA: ${PG_PORTA}
+      PG_USUARIO: ${PG_USUARIO}
+      PG_SENHA: ${PG_SENHA}
+      PG_BANCO: ${PG_BANCO}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORTA: ${REDIS_PORTA}
+      REDIS_SENHA: ${REDIS_SENHA}
+      RABBIT_URL: ${RABBIT_URL}
+      ATRASO_MS: ${ATRASO_MS}
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
 
-```bash
-docker compose -f docker-compose.hub.yml up -d
+  frontend:
+    image: ${DOCKERHUB_USUARIO}/projeto3-frontend:${VERSAO}
+    environment:
+      API_URL: http://cantina_backend:3000
+    ports:
+      - "8080:80"
+    networks:
+      - cantina
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+networks:
+  cantina:
+    driver: overlay
 ```
 
-Esse comando inicia os três serviços:
-
-| Serviço | Responsabilidade |
-|---|---|
-| backend | Recebe as requisições da interface e envia os pedidos para a fila RabbitMQ. |
-| worker | Consome os pedidos da fila, processa e salva as informações no PostgreSQL. |
-| frontend | Disponibiliza a interface para os usuários. |
-
-O PostgreSQL, o Redis e o RabbitMQ são serviços externos disponibilizados pelo laboratório.
-
-## 8. Verificar os containers
-
-Para verificar se os serviços estão funcionando:
+## 5. Verificar o Docker Swarm
 
 ```bash
-docker compose -f docker-compose.hub.yml ps
+docker --version
+docker info
+docker node ls
 ```
 
-Para acompanhar os logs:
+O comando `docker node ls` deve ser executado no Manager. Verifique se os nós do cluster estão disponíveis.
+
+## 6. Carregar as variáveis do .env
+
+O Docker Stack não carrega automaticamente o arquivo `.env`. Execute:
 
 ```bash
-docker compose -f docker-compose.hub.yml logs -f
+chmod 600 .env
+set -a
+source .env
+set +a
 ```
 
-Para consultar os logs de um serviço específico:
+Validar a configuração:
 
 ```bash
-docker compose -f docker-compose.hub.yml logs backend
-docker compose -f docker-compose.hub.yml logs worker
-docker compose -f docker-compose.hub.yml logs frontend
+docker stack config -c docker-stack.yml
+```
+
+## 7. Implantar a aplicação
+
+Se as imagens forem privadas, faça login no Docker Hub:
+
+```bash
+docker login
+```
+
+Agora execute o deploy:
+
+```bash
+docker stack deploy --with-registry-auth -c docker-stack.yml cantina
+```
+
+O Swarm utilizará as imagens publicadas no Docker Hub e fará o download nos nós que precisarem delas.
+
+Não é necessário executar `docker pull` separadamente.
+
+## 8. Verificar os serviços
+
+Listar os serviços:
+
+```bash
+docker stack services cantina
+```
+
+Verificar em quais nós estão executando:
+
+```bash
+docker stack ps cantina
+```
+
+Consultar os logs:
+
+```bash
+docker service logs -f cantina_backend
+```
+
+```bash
+docker service logs -f cantina_worker
+```
+
+```bash
+docker service logs -f cantina_frontend
 ```
 
 ## 9. Acessar a aplicação
 
-Após iniciar os containers, acesse pelo navegador:
+No navegador:
 
 ```text
-http://IP_DO_COMPUTADOR_DO_LABORATORIO:8080
+http://IP_DO_MANAGER:8080
 ```
 
-Para testar a saúde do backend, caso a porta 3000 esteja publicada:
+Testar a API:
 
-```bash
-curl http://localhost:3000/api/saude
+```text
+http://IP_DO_MANAGER:3000/api/saude
 ```
 
-A resposta esperada é semelhante a:
+Resposta esperada:
 
 ```json
 {"ok":true}
 ```
 
-## 10. Possíveis conflitos de portas
+## 10. Remover a aplicação
 
-Se ocorrer erro informando que uma porta já está sendo utilizada, verifique:
-
-```bash
-sudo ss -tulpn | grep -E ':3000|:8080'
-```
-
-Se a porta 3000 estiver ocupada, altere no Compose:
-
-```yaml
-ports:
-  - "3001:3000"
-```
-
-Se a porta 8080 estiver ocupada, altere:
-
-```yaml
-ports:
-  - "8081:80"
-```
-
-O número da esquerda representa a porta do computador. O número da direita representa a porta interna do container.
-
-Se houver alteração, reinicie a implantação:
+Para remover os serviços do cluster:
 
 ```bash
-docker compose -f docker-compose.hub.yml up -d
+docker stack rm cantina
 ```
 
-Nesse caso, não é necessário reconstruir ou enviar as imagens novamente para o Docker Hub.
+## Observações
 
-## 11. Comandos úteis
-
-**Verificar os containers:**
-
-```bash
-docker compose -f docker-compose.hub.yml ps
-```
-
-**Ver os logs:**
-
-```bash
-docker compose -f docker-compose.hub.yml logs -f
-```
-
-**Parar os serviços:**
-
-```bash
-docker compose -f docker-compose.hub.yml down
-```
-
-**Iniciar novamente:**
-
-```bash
-docker compose -f docker-compose.hub.yml up -d
-```
-
-**Atualizar as imagens do Docker Hub:**
-
-```bash
-docker compose -f docker-compose.hub.yml pull
-docker compose -f docker-compose.hub.yml up -d
-```
-
-## 12. Observações importantes
-
-- O Docker Compose organiza e inicia os containers da aplicação.
-- As imagens do backend e frontend são obtidas pelo Docker Hub.
-- O arquivo `.env` fornece as configurações de conexão aos serviços externos.
-- O worker é um serviço independente do backend, mas utiliza a mesma imagem.
-- O PostgreSQL armazena os pedidos permanentemente.
-- O RabbitMQ gerencia a fila de pedidos.
-- O Redis é utilizado como cache.
-- O banco `restaurante` deve existir e suas tabelas precisam estar criadas antes da utilização da aplicação.
-- O computador que executa os containers precisa conseguir acessar os IPs dos serviços do laboratório.
-
-**Importante:** a implantação depende de as credenciais, as conexões de rede, as tabelas do banco e a configuração do worker estarem corretas.
+- PostgreSQL, Redis e RabbitMQ são servidores externos disponibilizados pelo laboratório.
+- O banco `restaurante` precisa estar criado e com as tabelas inicializadas.
+- Os nós do cluster precisam ter acesso à rede dos servidores externos.
+- O comando `docker stack deploy` deve ser executado no Manager.
+- O arquivo `.env` contém credenciais e não deve ser publicado no GitHub.
+- O Swarm utiliza a rede Overlay para permitir a comunicação entre os serviços.
