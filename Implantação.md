@@ -1,6 +1,6 @@
 # Implantação da Cantina da Fila no Docker Swarm
 
-Este roteiro contém os arquivos e comandos para implantar a aplicação no cluster do laboratório.
+Este roteiro apresenta os arquivos e comandos necessários para implantar a aplicação no cluster Docker Swarm do laboratório.
 
 ## 1. Dados do laboratório
 
@@ -21,13 +21,21 @@ Este roteiro contém os arquivos e comandos para implantar a aplicação no clus
 
 *Confirmar a porta e as credenciais do RabbitMQ com o laboratório.*
 
-## 2. Criar a pasta
+## 2. Criar a pasta de implantação
 
 Na máquina Manager do cluster:
 
 ```bash
-mkdir -p cantina
-cd cantina
+mkdir -p restaurante
+cd restaurante
+```
+
+Estrutura dos arquivos:
+
+```text
+restaurante/
+├── .env
+└── docker-stack.yml
 ```
 
 ## 3. Criar o arquivo .env
@@ -44,8 +52,8 @@ VERSAO=1.0
 
 PG_HOST=10.10.136.16
 PG_PORTA=5432
-PG_USUARIO=laced
-PG_SENHA=SENHA_DO_POSTGRES
+PG_USUARIO=postgres
+PG_SENHA=123456
 PG_BANCO=restaurante
 
 REDIS_HOST=10.10.136.21
@@ -87,10 +95,10 @@ services:
       RABBIT_URL: ${RABBIT_URL}
       ATRASO_MS: ${ATRASO_MS}
       PORTA: "3000"
-    ports:
-      - "3000:3000"
     networks:
-      - cantina
+      restaurante:
+        aliases:
+          - backend
     deploy:
       replicas: 1
       restart_policy:
@@ -111,7 +119,7 @@ services:
       RABBIT_URL: ${RABBIT_URL}
       ATRASO_MS: ${ATRASO_MS}
     networks:
-      - cantina
+      - restaurante
     deploy:
       replicas: 1
       restart_policy:
@@ -120,20 +128,28 @@ services:
   frontend:
     image: ${DOCKERHUB_USUARIO}/projeto3-frontend:${VERSAO}
     environment:
-      API_URL: http://cantina_backend:3000
+      API_URL: "http://backend:3000"
     ports:
-      - "8080:80"
+      - "3008:80"
     networks:
-      - cantina
+      - restaurante
     deploy:
       replicas: 1
       restart_policy:
         condition: on-failure
 
 networks:
-  cantina:
+  restaurante:
     driver: overlay
 ```
+
+### Como funciona a comunicação
+
+- O frontend fica disponível externamente na porta `3008`.
+- O Nginx do frontend encaminha as requisições `/api` para `http://backend:3000`.
+- O alias `backend` permite encontrar o backend pela rede Overlay.
+- O backend não precisa publicar a porta `3000` no host.
+- O worker conecta-se ao RabbitMQ, Redis e PostgreSQL pelos endereços externos do laboratório.
 
 ## 5. Verificar o Docker Swarm
 
@@ -170,56 +186,58 @@ Se as imagens forem privadas, faça login no Docker Hub:
 docker login
 ```
 
-Agora execute o deploy:
+Execute no Manager:
 
 ```bash
-docker stack deploy --with-registry-auth -c docker-stack.yml cantina
+docker stack deploy --with-registry-auth -c docker-stack.yml restaurante
 ```
 
-O Swarm utilizará as imagens publicadas no Docker Hub e fará o download nos nós que precisarem delas.
-
-Não é necessário executar `docker pull` separadamente.
+O Swarm utilizará as imagens publicadas no Docker Hub e fará o download nos nós que precisarem delas. Não é necessário executar `docker pull` separadamente.
 
 ## 8. Verificar os serviços
 
 Listar os serviços:
 
 ```bash
-docker stack services cantina
+docker stack services restaurante
 ```
 
 Verificar em quais nós estão executando:
 
 ```bash
-docker stack ps cantina
+docker stack ps restaurante
 ```
 
-Consultar os logs:
+Consultar os logs do backend:
 
 ```bash
-docker service logs -f cantina_backend
+docker service logs -f restaurante_backend
 ```
+
+Consultar os logs do worker:
 
 ```bash
-docker service logs -f cantina_worker
+docker service logs -f restaurante_worker
 ```
+
+Consultar os logs do frontend:
 
 ```bash
-docker service logs -f cantina_frontend
+docker service logs -f restaurante_frontend
 ```
 
-## 9. Acessar a aplicação
+## 9. Acessar e testar a aplicação
 
 No navegador:
 
 ```text
-http://IP_DO_MANAGER:8080
+http://IP_DO_MANAGER:3008
 ```
 
-Testar a API:
+Testar a API através do frontend:
 
 ```text
-http://IP_DO_MANAGER:3000/api/saude
+http://IP_DO_MANAGER:3008/api/saude
 ```
 
 Resposta esperada:
@@ -228,15 +246,19 @@ Resposta esperada:
 {"ok":true}
 ```
 
+Esse teste verifica a comunicação entre o frontend e o backend pela rede interna.
+
+Depois, faça um pedido pela interface e confira os logs do worker e o registro no PostgreSQL.
+
 ## 10. Remover a aplicação
 
 Para remover os serviços do cluster:
 
 ```bash
-docker stack rm cantina
+docker stack rm restaurante
 ```
 
-## Observações
+## Observações importantes
 
 - PostgreSQL, Redis e RabbitMQ são servidores externos disponibilizados pelo laboratório.
 - O banco `restaurante` precisa estar criado e com as tabelas inicializadas.
@@ -244,3 +266,6 @@ docker stack rm cantina
 - O comando `docker stack deploy` deve ser executado no Manager.
 - O arquivo `.env` contém credenciais e não deve ser publicado no GitHub.
 - O Swarm utiliza a rede Overlay para permitir a comunicação entre os serviços.
+- Não utilize o `docker-compose.hub.yml` junto com este arquivo para implantar a mesma aplicação no cluster.
+- A imagem do frontend precisa ter o Nginx configurado para encaminhar `/api` usando `API_URL`.
+- O comando `python worker.py` precisa corresponder ao caminho real do worker dentro da imagem do backend.
