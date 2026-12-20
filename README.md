@@ -3,8 +3,6 @@
 Aplicação de restaurante feita para demonstrar **filas de requisição** com **RabbitMQ**, **Redis** e **PostgreSQL**
 (Projeto 3). O cliente faz pedidos pelo cardápio, os pedidos entram numa fila e uma "cozinha" (worker) os processa.
 
-> Para rodar o projeto, veja o [COMO_RODAR.md](COMO_RODAR.md).
-
 ## Como funciona
 
 ```
