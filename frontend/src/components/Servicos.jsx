@@ -1,5 +1,5 @@
 const servicosMostrados = [
-  ['Postgres', 'postgres'],
+  ['PostgreSQL', 'postgres'],
   ['Redis', 'redis'],
   ['RabbitMQ', 'rabbitmq'],
 ];

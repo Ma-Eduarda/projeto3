@@ -1,20 +1,27 @@
 function formatarHora(data) {
-  return new Date(data).toLocaleTimeString('pt-BR');
+  const valor = typeof data === 'string' ? data : '';
+  const temFuso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(valor);
+  const dataComFuso = valor && !temFuso ? `${valor}Z` : data;
+
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(dataComFuso));
 }
 
 function ListaPedidos({ pedidos, origem, aoLimpar }) {
   return (
     <section>
-      <h2 className="titulo-lista">
-        <span>
-          Pedidos prontos <span className="selo">lido do {origem}</span>
-        </span>
+      <div className="titulo-lista">
+        <div><span className="sobretitulo">ACOMPANHE SEU PEDIDO</span><h2>Pedidos prontos</h2></div>
         <button className="botao limpar" onClick={aoLimpar}>
           Limpar pedidos
         </button>
-      </h2>
-      <p className="nota">Mostra só os 20 últimos. 'Limpar' apaga todos do banco.</p>
-      {pedidos.length === 0 && <p>Nenhum pedido pronto ainda. Faça um pedido!</p>}
+      </div>
+      <p className="nota">Mostrando os 20 mais recentes <span className="selo">Origem: {origem}</span></p>
+      {pedidos.length === 0 && <p className="lista-vazia">Nenhum pedido pronto por enquanto. Escolha um prato para começar.</p>}
       <ul className="lista">
         {pedidos.map((pedido) => (
           <li key={pedido.id}>

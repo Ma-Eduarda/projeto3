@@ -1,25 +1,15 @@
 #!/usr/bin/env bash
 
-# Constrói as imagens do backend e do frontend e envia para o Docker Hub.
-# Uso: ./scripts/subir-imagens.sh SEU_USUARIO_DOCKERHUB [VERSAO]
-# Antes: docker login
-
 set -e
 
-USUARIO="${1:?Uso: ./scripts/subir-imagens.sh SEU_USUARIO_DOCKERHUB [VERSAO]}"
-VERSAO="${2:-1.0}"
+USUARIO="mdudaa"
+VERSAO="${1:-1.1}"
 
-for parte in backend frontend; do
-  echo ">>> Construindo e enviando projeto3-$parte ($VERSAO)..."
+echo ">>> Construindo e enviando o frontend ($VERSAO)..."
 
-  docker buildx build \
-    --platform linux/amd64 \
-    -t "$USUARIO/projeto3-$parte:$VERSAO" \
-    -t "$USUARIO/projeto3-$parte:latest" \
-    --push "./$parte"
-done
+docker buildx build \
+  --platform linux/amd64 \
+  -t "$USUARIO/projeto3-frontend:$VERSAO" \
+  --push ./frontend
 
-echo ""
-echo "Pronto! Imagens no Docker Hub:"
-echo "  $USUARIO/projeto3-backend:$VERSAO"
-echo "  $USUARIO/projeto3-frontend:$VERSAO"
+echo "Frontend enviado para o Docker Hub!"

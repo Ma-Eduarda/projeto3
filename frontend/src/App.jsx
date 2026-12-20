@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import Cabecalho from './components/Cabecalho.jsx';
 import CartoesStatus from './components/CartoesStatus.jsx';
-import Servicos from './components/Servicos.jsx';
 import Cardapio from './components/Cardapio.jsx';
 import ListaPedidos from './components/ListaPedidos.jsx';
 import { pratos } from './data/pratos.js';
@@ -70,8 +69,7 @@ function App() {
       <Cabecalho />
       <main className="conteudo">
         {erro && <div className="erro">{erro}</div>}
-        <CartoesStatus status={status} />
-        <Servicos servicos={servicos} />
+        <CartoesStatus status={status} servicos={servicos} />
         <Cardapio aoPedir={fazerPedido} aoHorarioDePico={horarioDePico} />
         <ListaPedidos pedidos={pedidos} origem={origem} aoLimpar={limparLista} />
       </main>
