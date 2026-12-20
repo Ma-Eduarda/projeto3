@@ -1,165 +1,598 @@
-# Como rodar
+# RESTAURANTE DA FILA 
 
-Veja o [README.md](README.md) para entender o que é o projeto e o [DOCKER_HUB.md](DOCKER_HUB.md) para subir as imagens no Docker Hub.
+## 1. INFORMAÇÕES DO PROJETO
 
-## Requisitos
-- Docker e Docker Compose (para o jeito fácil)
-- Python 3.11 ou mais novo e Node.js 20 ou mais novo (para rodar sem Docker: Python no backend, Node.js no front)
+Projeto distribuído desenvolvido com Docker Swarm na estrutura do laboratório LACED.
 
----
+### Tecnologias utilizadas
 
-## 1) Testar no seu computador
+- Frontend: React + Vite + Nginx
+- Backend: Python + Flask
+- Mensageria: RabbitMQ
+- Processamento assíncrono: Worker Python
+- Banco de dados: PostgreSQL remoto
+- Cache: Redis
+- Orquestração: Docker Swarm
 
-### Jeito fácil (tudo em Docker)
-```
-docker compose up -d --build
-```
-Espere uns 30 segundos e abra **http://localhost:8080**.
-Para conferir a API: http://localhost:3000/api/saude deve responder `{"ok":true}`.
+### Serviços da aplicação
 
-### Jeito de desenvolvimento (cada parte separada)
-```
-docker compose up -d postgres redis rabbitmq
-
-# terminal 1 - backend (API)
-cd backend
-cp .env.example .env
-python3 -m venv venv
-source venv/bin/activate      # no Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python src/server.py
-
-# terminal 2 - cozinha (worker)
-cd backend
-source venv/bin/activate      # no Windows: venv\Scripts\activate
-python src/worker.py
-
-# terminal 3 - frontend
-cd frontend
-npm install
-npm start          # abre em http://localhost:5173
-```
-O front encaminha `/api` para `http://127.0.0.1:3000`. Se o backend estiver em outro endereço:
-`API_URL=http://IP:3000 npm start` (no PowerShell: `$env:API_URL="http://IP:3000"; npm start`).
-
-### Roteiro de teste
-1. Clique em **Pedir**: o pedido aparece em 'Pedidos prontos' depois de ~1 segundo.
-2. Clique em **Horário de pico (10 pedidos)**: 'na fila da cozinha' sobe até 10 e desce de 1 em 1 enquanto 'pedidos prontos' sobe.
-3. A lista mostra 'lido do banco' logo depois de uma gravação e 'lido do redis' nas leituras seguintes.
-4. Pare a cozinha (`docker compose stop worker`), faça pedidos e veja a fila acumular. Ligue de novo (`docker compose start worker`) e tudo é processado.
-5. Derrube o Postgres (`docker compose stop postgres`): a tela mostra 'Postgres: sem conexão' e os pedidos continuam entrando na fila. Ao religar, eles são gravados.
-6. Para ver mais cozinheiros: `docker compose up -d --scale worker=3`.
-7. Painel do RabbitMQ: http://localhost:15672 (usuário `guest`, senha `guest`).
-
-### Se a tela disser que não consegue falar com a API
-1. Abra http://localhost:3000/api/saude. Se não responder, o backend não está rodando (`docker compose logs backend` ou o terminal do `python src/server.py`).
-2. Se estiver rodando o front com `npm start`, o backend precisa estar na porta 3000 (ou use `API_URL`).
-3. Se a API responde mas a tela mostra algum serviço 'sem conexão', o problema é naquele serviço (Postgres, Redis ou RabbitMQ).
-
----
-
-## 2) Testar no cluster do laboratório
-
-A aplicação só precisa saber **onde estão** o Postgres, o Redis e o RabbitMQ do cluster.
-Por isso, no laboratório **não se sobe** o Postgres, o Redis e o RabbitMQ do `docker-compose.yml`
-(esses três são só para testar no seu PC). Sobe-se apenas o backend, o worker e o front,
-apontando o `backend/.env` para as máquinas do cluster.
-
-**Caminho recomendado:** `docker-compose.cluster.yml`, depois de preencher o `backend/.env`.
-Se o computador do laboratório não tiver Docker, use a opção sem Docker, com Python e Node.js (Etapa 5, opção B).
-
-### Etapa 0: antes de ir
-- Confirme que o projeto funciona no seu PC (seção 1).
-- Leve o projeto (zip ou GitHub).
-- O `--build` do Docker, o `pip install` e o `npm install` baixam coisas da internet. Se a rede do laboratório for fechada,
-  prepare em casa: rode `docker compose -f docker-compose.cluster.yml build` e leve as imagens com
-  `docker save -o projeto3.tar projeto3-backend projeto3-frontend` (no laboratório: `docker load -i projeto3.tar`).
-  Nesse caso, use `docker compose -f docker-compose.cluster.yml up -d` (sem `--build`).
-  Os nomes exatos das imagens aparecem em `docker images` depois do build.
-
-### Etapa 1: pegar os dados do cluster
-Pergunte a quem montou o cluster:
-
-| Item | Valor |
+| Serviço | Nome no Docker Swarm |
 |---|---|
-| IP e porta do Postgres, usuário, senha | |
-| IP e porta do Redis (tem senha?) | |
-| IP e porta do RabbitMQ, usuário, senha | |
-| Posso rodar de fora do cluster ou tem que ser dentro? | |
-| Se for dentro: como faço o deploy? | |
+| Frontend | restaurante_frontend |
+| Backend | restaurante_backend |
+| Worker | restaurante_worker |
 
-### Etapa 2: testar a rede, antes da aplicação
-No computador do laboratório:
-```
-ping IP_DO_POSTGRES
-nc -zv IP_DO_POSTGRES 5432
-nc -zv IP_DO_REDIS 6379
-nc -zv IP_DO_RABBITMQ 5672
-```
-Se uma porta não abrir, o problema é de rede ou firewall, não do código. Quem montou o cluster resolve.
+---
 
-### Etapa 3: criar a tabela no Postgres do cluster
-O banco `restaurante` precisa existir antes. Depois rode (uma vez só):
-```
-psql -h IP_DO_POSTGRES -U USUARIO -d restaurante -f backend/sql/init.sql
-```
+# 2. COMO LIGAR O PROJETO NO DIA DA APRESENTAÇÃO
 
-### Etapa 4: preencher o `backend/.env`
-Copie `backend/.env.example` para `backend/.env` e troque `localhost` pelos IPs do cluster:
-```
-PG_HOST=IP_DO_POSTGRES
-PG_PORTA=5432
-PG_USUARIO=...
-PG_SENHA=...
-PG_BANCO=restaurante
-REDIS_HOST=IP_DO_REDIS
-REDIS_PORTA=6379
-REDIS_SENHA=            # só preencha se o Redis do cluster tiver senha
-RABBIT_URL=amqp://USUARIO:SENHA@IP_DO_RABBITMQ:5672
-```
-Regras do `.env`:
-- Use os **IPs reais**, nunca `localhost` (dentro do Docker, `localhost` é o próprio container).
-- Não use aspas nos valores.
-- Se mudar o `.env` depois, recrie os containers (veja a Etapa 5).
+## Passo 1 — Ligar os computadores
 
-### Etapa 5: rodar a aplicação apontando para o cluster
+Verificar se estão ligados:
 
-**Opção A (recomendada): Docker**
-```
-docker compose -f docker-compose.cluster.yml up -d --build
-```
-Abra `http://localhost:8080`. Esse arquivo sobe só o backend, o worker e o front, lendo o `backend/.env`.
+- Manager: 10.10.136.24
+- PostgreSQL: 10.10.136.16
+- Redis e RabbitMQ: 10.10.136.21
+- Demais nós necessários do cluster LACED.
 
-Depois de mudar o `.env`:
-```
-docker compose -f docker-compose.cluster.yml up -d --force-recreate
+## Passo 2 — Entrar no manager
+
+No terminal:
+
+```bash
+ssh laced@10.10.136.24
 ```
 
-**Opção B: sem Docker, com Python e Node.js (três terminais)**
-```
-# terminal 1: API (a primeira vez: python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt)
-cd backend && source venv/bin/activate && python src/server.py
-# terminal 2: cozinha
-cd backend && source venv/bin/activate && python src/worker.py
-cd frontend && npm install && npm start      # terminal 3: front em http://localhost:5173
+Entrar na pasta do projeto:
+
+```bash
+cd ~/restaurante
 ```
 
-### Etapa 6: conferir
-Os selos **Postgres / Redis / RabbitMQ** na tela mostram o que está conectado.
-- Os três 'conectado': siga para a demonstração.
-- Algum 'sem conexão': veja o erro com
-  `docker compose -f docker-compose.cluster.yml logs backend worker`
-  e confira o IP, a porta, o usuário e a senha daquele serviço.
-- A tela diz que não fala com a API: abra `http://localhost:3000/api/saude`; se não responder, o backend não subiu.
+## Passo 3 — Verificar o cluster
 
-### Etapa 7: a demonstração
-Faça o roteiro de teste da seção 1: um pedido, depois o horário de pico. Se o RabbitMQ do cluster tiver
-painel de administração, acompanhe a fila `fila_pedidos` por lá.
+```bash
+docker node ls
+```
 
-### Se tiver que rodar dentro do cluster
-Isso depende de como o cluster faz o deploy (Docker em uma máquina, Kubernetes, etc.), e só vale a pena
-depois de a etapa 6 funcionar. Pergunte a quem montou o cluster e use os `Dockerfile` de `backend/` e `frontend/`.
+Os nós necessários devem aparecer como Ready e Active.
 
-### Se o cluster não ficar pronto
-Mostre a aplicação funcionando com `docker compose up -d --build` e explique o fluxo
-(API -> fila -> cozinha -> banco + cache). A sua parte fica demonstrada.
+## Passo 4 — Iniciar os serviços da aplicação
+
+```bash
+docker service scale restaurante_backend=1 restaurante_worker=1 restaurante_frontend=1
+```
+
+Esse comando inicia uma réplica de cada serviço.
+
+## Passo 5 — Conferir se tudo iniciou
+
+```bash
+docker service ls
+```
+
+Resultado esperado:
+
+| Serviço | Réplicas |
+|---|---|
+| restaurante_backend | 1/1 |
+| restaurante_worker | 1/1 |
+| restaurante_frontend | 1/1 |
+
+Se algum serviço não iniciar:
+
+```bash
+docker service ps restaurante_backend
+docker service ps restaurante_worker
+docker service ps restaurante_frontend
+```
+
+---
+
+# 3. ACESSAR A APLICAÇÃO
+
+Endereço utilizado nos testes:
+
+```text
+http://10.10.136.172:3008
+```
+
+O IP 10.10.136.172 corresponde ao nó onde encontramos o frontend funcionando. Se o Swarm transferir o serviço para outro nó, verificar sua localização novamente:
+
+```bash
+docker service ps restaurante_frontend
+```
+
+Consultar os nós:
+
+```bash
+docker node ls
+```
+
+---
+
+# 4. TESTAR O BACKEND
+
+No manager:
+
+```bash
+curl -i http://10.10.136.172:3008/api/saude
+```
+
+Resultado esperado:
+
+```text
+HTTP/1.1 200 OK
+{"ok":true}
+```
+
+Esse teste confirma que o frontend Nginx consegue encaminhar a requisição para o backend Flask.
+
+Verificar as configurações do backend:
+
+```bash
+docker service inspect restaurante_backend --format '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}'
+```
+
+Ver os logs:
+
+```bash
+docker service logs --since 10m restaurante_backend
+```
+
+Observação: os logs podem não mostrar nada se a aplicação não estiver configurada para registrar as requisições.
+
+---
+
+# 5. DEMONSTRAR O RABBITMQ
+
+## Acessar o painel
+
+```text
+http://10.10.136.21:15672
+```
+
+### Informações identificadas
+
+- Usuário: laced
+- Senha: l4bl4c3d
+- Virtual Host: sd-projeto
+- Fila: fila_pedidos
+
+### O que mostrar ao professor
+
+No painel:
+
+1. Entrar em Queues and Streams.
+2. Localizar a fila fila_pedidos.
+3. Abrir os detalhes.
+4. Mostrar o gráfico de movimentação.
+5. Mostrar a quantidade de Consumers.
+
+### Informações importantes
+
+- Ready: mensagens aguardando processamento.
+- Unacked: mensagens entregues, mas ainda não confirmadas.
+- Consumers: consumidores conectados.
+- Publish: mensagens publicadas pelo backend.
+- Deliver: mensagens entregues ao worker.
+- Acknowledge: mensagens confirmadas pelo consumidor.
+
+Nos testes realizados, encontramos um consumidor conectado e movimentação no gráfico.
+
+### Verificar pelo terminal
+
+Entrar no servidor:
+
+```bash
+ssh laced@10.10.136.21
+```
+
+Listar as filas:
+
+```bash
+sudo rabbitmqctl list_queues -p sd-projeto name messages_ready messages_unacknowledged consumers
+```
+
+Ver conexões:
+
+```bash
+sudo rabbitmqctl list_connections user vhost state
+```
+
+---
+
+# 6. DEMONSTRAR O WORKER PYTHON
+
+No manager:
+
+```bash
+docker service logs -f restaurante_worker
+```
+
+Exemplo de mensagem observada:
+
+```text
+Pedido pronto: Pizza Margherita (mesa 5)
+```
+
+Isso demonstra que o worker está consumindo mensagens do RabbitMQ e processando os pedidos.
+
+Para sair do acompanhamento:
+
+```text
+CTRL + C
+```
+
+Isso não interrompe o serviço.
+
+---
+
+# 7. DEMONSTRAR O REDIS
+
+Servidor Redis:
+
+```text
+10.10.136.21
+```
+
+## Entrar no servidor
+
+```bash
+ssh laced@10.10.136.21
+```
+
+## Testar conexão
+
+```bash
+redis-cli ping
+```
+
+Resultado esperado:
+
+```text
+PONG
+```
+
+## Mostrar as chaves do projeto
+
+```bash
+redis-cli keys 'pedidos:*'
+```
+
+Chave encontrada nos testes:
+
+```text
+pedidos:lista
+```
+
+## Mostrar o conteúdo do cache
+
+```bash
+redis-cli GET pedidos:lista
+```
+
+## Verificar o tipo da chave
+
+```bash
+redis-cli TYPE pedidos:lista
+```
+
+## Verificar o tempo de expiração
+
+```bash
+redis-cli TTL pedidos:lista
+```
+
+Interpretação:
+
+- Número positivo: segundos restantes.
+- -1: chave sem expiração.
+- -2: chave inexistente.
+
+## Demonstrar o Redis em tempo real
+
+```bash
+redis-cli MONITOR
+```
+
+Deixar aberto enquanto consulta os pedidos pela aplicação.
+
+Operações que podem aparecer:
+
+- GET: consulta ao cache.
+- SET: gravação no cache.
+- DEL: remoção ou invalidação do cache.
+
+Para sair:
+
+```text
+CTRL + C
+```
+
+Atenção: o Redis é compartilhado com outros projetos do laboratório. O MONITOR pode mostrar comandos de outros usuários. Não apagar chaves nem executar FLUSHALL ou FLUSHDB.
+
+---
+
+# 8. DEMONSTRAR O POSTGRESQL
+
+Servidor:
+
+```text
+10.10.136.16
+```
+
+Porta:
+
+```text
+5432
+```
+
+Banco:
+
+```text
+restaurante
+```
+
+Acesso pelo DBeaver.
+
+### O que mostrar
+
+1. Abrir o DBeaver.
+2. Conectar ao banco restaurante.
+3. Localizar a tabela pedidos.
+4. Abrir um editor SQL.
+5. Executar:
+
+```sql
+SELECT * FROM pedidos LIMIT 20;
+```
+
+Isso mostra os pedidos armazenados no PostgreSQL.
+
+O banco está em outra máquina, separado dos serviços da aplicação.
+
+---
+
+# 9. DEMONSTRAÇÃO COMPLETA DO PROJETO
+
+Ordem recomendada:
+
+1. Abrir a Cantina da Fila.
+2. Fazer um pedido pela interface.
+3. Mostrar a mensagem sendo processada nos logs do worker.
+4. Abrir o RabbitMQ e mostrar a fila fila_pedidos.
+5. Mostrar o pedido gravado no PostgreSQL pelo DBeaver.
+6. Mostrar a chave pedidos:lista no Redis.
+7. Mostrar o MONITOR do Redis durante uma consulta.
+8. Mostrar o Docker Swarm com os serviços ativos.
+
+---
+
+# 10. PORTAINER
+
+Endereço:
+
+```text
+http://10.10.136.24:9000
+```
+
+Credenciais identificadas:
+
+- Usuário: admin
+- Senha: adminl4bl4c3d
+
+### O que mostrar
+
+No Portainer:
+
+1. Entrar no ambiente do Docker Swarm.
+2. Abrir Services.
+3. Localizar os serviços restaurante_backend, restaurante_worker e restaurante_frontend.
+4. Mostrar o estado das réplicas.
+
+O Portainer é uma interface gráfica para visualizar e administrar o ambiente Docker.
+
+---
+
+# 11. COMO PARAR A APLICAÇÃO DEPOIS DOS TESTES
+
+No manager:
+
+```bash
+cd ~/restaurante
+```
+
+Parar somente os serviços da sua aplicação:
+
+```bash
+docker service scale restaurante_backend=0 restaurante_worker=0 restaurante_frontend=0
+```
+
+Isso mantém a stack, as configurações e os dados armazenados.
+
+Não remover a stack.
+
+---
+
+# 12. COMO REINICIAR OS SERVIÇOS SE NECESSÁRIO
+
+Se os serviços estiverem parados:
+
+```bash
+docker service scale restaurante_backend=1 restaurante_worker=1 restaurante_frontend=1
+```
+
+Se algum serviço estiver travado e você precisar forçar a recriação de suas tarefas, pode usar:
+
+```bash
+docker service update --force restaurante_backend
+docker service update --force restaurante_worker
+docker service update --force restaurante_frontend
+```
+
+Usar somente se necessário, pois os comandos recriam as tarefas.
+
+Depois conferir:
+
+```bash
+docker service ls
+```
+
+---
+
+# 13. INFORMAÇÕES IMPORTANTES DO AMBIENTE
+
+## Endereços dos servidores
+
+| Serviço | IP | Porta |
+|---|---|---|
+| Manager | 10.10.136.24 | SSH 22 |
+| PostgreSQL | 10.10.136.16 | 5432 |
+| Redis | 10.10.136.21 | 6379 |
+| RabbitMQ | 10.10.136.21 | 5672 |
+| RabbitMQ Management | 10.10.136.21 | 15672 |
+| Frontend | 10.10.136.172 | 3008 |
+| Portainer | 10.10.136.24 | 9000 |
+
+## Credenciais identificadas
+
+### Manager
+
+```text
+Usuário: laced
+```
+
+### Redis / RabbitMQ
+
+```text
+Usuário RabbitMQ: laced
+Senha: l4bl4c3d
+```
+
+O Redis respondeu PONG sem senha nos testes realizados.
+
+### Portainer
+
+```text
+Usuário: admin
+Senha: adminl4bl4c3d
+```
+
+### PostgreSQL
+
+```text
+Usuário: postgres
+Senha: 123456
+Banco: restaurante
+```
+
+Credenciais utilizadas no ambiente de laboratório. Não compartilhar publicamente nem reutilizar fora dele.
+
+---
+
+# 14. CUIDADOS IMPORTANTES
+
+- Não executar docker stack rm restaurante.
+- Não executar docker volume rm.
+- Não executar docker swarm leave.
+- Não executar docker swarm init.
+- Não executar FLUSHALL ou FLUSHDB no Redis.
+- Não clicar em Purge ou Delete no RabbitMQ.
+- Não remover serviços de outros projetos do laboratório.
+- Não desligar os servidores compartilhados sem autorização.
+- Não apagar o banco restaurante.
+
+**IMPORTANTE:** RabbitMQ, Redis e PostgreSQL estão em servidores do laboratório. Para a apresentação, eles precisam estar ligados e acessíveis. O Portainer também é um serviço compartilhado; não reiniciá-lo nem reiniciar o RabbitMQ inteiro sem autorização do responsável pelo LACED.
+
+---
+
+# 15. COMANDOS PRINCIPAIS — RESUMO RÁPIDO
+
+Para usar no dia da apresentação:
+
+```bash
+# 1. Entrar no manager
+ssh laced@10.10.136.24
+
+# 2. Entrar na pasta
+cd ~/restaurante
+
+# 3. Conferir cluster
+docker node ls
+
+# 4. Iniciar aplicação
+docker service scale restaurante_backend=1 restaurante_worker=1 restaurante_frontend=1
+
+# 5. Conferir serviços
+docker service ls
+
+# 6. Acompanhar worker
+docker service logs -f restaurante_worker
+
+# 7. Conferir frontend/backend
+curl -i http://10.10.136.172:3008/api/saude
+
+# 8. Entrar no Redis/RabbitMQ
+ssh laced@10.10.136.21
+
+# 9. Testar Redis
+redis-cli ping
+
+# 10. Mostrar cache
+redis-cli keys 'pedidos:*'
+
+# 11. Mostrar Redis em tempo real
+redis-cli MONITOR
+```
+
+**Objetivo da apresentação:** demonstrar que o frontend e o backend funcionam no cluster LACED, que o backend acessa o PostgreSQL remoto, publica mensagens no RabbitMQ, que o worker consome e processa essas mensagens e que o Redis é utilizado para armazenar dados em cache.****
+
+# 16. ATUALIZAR O FRONTEND (VERSÃO 1.1)
+
+## No computador onde está o projeto
+
+```bash
+cd ~/Downloads/projeto3
+
+docker login
+
+docker buildx build \
+  --platform linux/amd64 \
+  -t mdudaa/projeto3-frontend:1.1 \
+  --push ./frontend
+```
+
+## No manager do LACED
+
+```bash
+ssh laced@10.10.136.24
+
+cd ~/restaurante
+
+docker service update --image mdudaa/projeto3-frontend:1.1 restaurante_frontend
+```
+
+## Verificar atualização
+
+```bash
+docker service ls
+
+docker service ps restaurante_frontend
+
+docker service logs --tail 50 restaurante_frontend
+```
+
+## Acessar a aplicação
+
+```text
+http://10.10.136.172:3008
+```
+
+## Voltar para a versão anterior, se necessário
+
+```bash
+docker service update --image mdudaa/projeto3-frontend:1.0 restaurante_frontend
+```
+
+**Observação:** somente o frontend é atualizado. Backend e worker permanecem na versão 1.0.
