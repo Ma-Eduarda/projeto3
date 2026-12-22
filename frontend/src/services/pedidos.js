@@ -1,5 +1,3 @@
-// Em desenvolvimento e no Docker, /api é encaminhado para o backend (Vite ou nginx).
-// Para chamar a API direto, crie frontend/.env com VITE_API_URL=http://IP:3000/api
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
 export async function enviarPedido({ prato, mesa }) {

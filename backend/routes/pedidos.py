@@ -19,7 +19,6 @@ def criar_pedido():
         return jsonify({'erro': 'Informe o prato e a mesa'}), 400
     try:
         requisicao = enviar_para_fila(prato, mesa)
-        # 202 = recebi, a cozinha vai preparar
         return jsonify({'mensagem': 'Pedido enviado para a fila da cozinha', 'requisicao': requisicao}), 202
     except Exception as erro:
         print(f'Erro ao enviar para a fila: {erro}', flush=True)
